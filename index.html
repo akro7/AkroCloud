@@ -1049,13 +1049,31 @@ window.copyShareLink = function() {
 };
 
 // ─── Download ───
-window.downloadFile = function(fileId) {
+// بنجيب الملف بـ fetch ونحوله لـ blob محلي عشان attribute الـ download يشتغل فعليًا
+// حتى لو رابط الملف على دومين تاني (Cloudinary) — المتصفحات بتتجاهل download
+// للروابط cross-origin وكانت بتفتح تاب جديد بس من غير ما تنزّل الملف فعليًا.
+window.downloadFile = async function(fileId) {
   const file = allFiles.find(f => f.id === fileId);
   if (!file) return;
   if (isDemo) { toast('Demo: تحميل حقيقي يحتاج Firebase', 'warn'); return; }
-  const a = document.createElement('a');
-  a.href = file.downloadUrl; a.download = file.name; a.target = '_blank';
-  a.click();
+  toast('⏳ جارٍ تجهيز الملف للتحميل...', 'success');
+  try {
+    const res = await fetch(file.downloadUrl);
+    if (!res.ok) throw new Error('fetch failed');
+    const blob = await res.blob();
+    const blobUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = blobUrl;
+    a.download = file.name;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 4000);
+  } catch (e) {
+    // فولباك: لو الـfetch فشل (مشكلة CORS مثلاً) يفتح الملف في تاب جديد
+    window.open(file.downloadUrl, '_blank');
+    toast('تم فتح الملف في تاب جديد (التحميل المباشر مش متاح لنوع الملف ده)', 'warn');
+  }
 };
 
 // ─── Delete ───
@@ -1234,14 +1252,29 @@ if (shareParam && !isDemo) {
 }
 
 let dlFile = null;
-window.startDownload = function() {
+window.startDownload = async function() {
   if (!dlFile) return;
-  const a = document.createElement('a');
-  a.href = dlFile.downloadUrl; a.download = dlFile.name; a.target = '_blank'; a.click();
+  try {
+    const res = await fetch(dlFile.downloadUrl);
+    if (!res.ok) throw new Error('fetch failed');
+    const blob = await res.blob();
+    const blobUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = blobUrl; a.download = dlFile.name;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 4000);
+  } catch (e) {
+    window.open(dlFile.downloadUrl, '_blank');
+  }
 };
 
 // ─── Modals ───
-window.openModal = function(id) { document.getElementById(id).classList.add('show'); };
+window.openModal = function(id) {
+  // اقفل أي مودال تاني متفتح قبل ما تفتح الجديد — ده اللي كان بيخلي مودال
+  // المشاركة يفتح "تحت" مودال المعلومات وميظهر مش حاجة.
+  document.querySelectorAll('.modal-overlay.show').forEach(o => { if (o.id !== id) o.classList.remove('show'); });
+  document.getElementById(id).classList.add('show');
+};
 window.closeModal = function(id) { document.getElementById(id).classList.remove('show'); };
 document.querySelectorAll('.modal-overlay').forEach(o => {
   o.addEventListener('click', e => { if (e.target === o) o.classList.remove('show'); });
