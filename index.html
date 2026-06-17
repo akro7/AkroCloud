@@ -269,14 +269,21 @@
   @keyframes spin { to { transform: rotate(360deg); } }
 
   /* Responsive */
+  .sidebar-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 99; }
   @media (max-width: 768px) {
-    .sidebar { transform: translateX(100%); }
+    .sidebar { transform: translateX(100%); z-index: 200; }
     .sidebar.open { transform: translateX(0); }
+    .sidebar-overlay.show { display: block; }
+    #sidebar-close { display: block !important; }
     .main { margin-right: 0; }
     .topbar { right: 0; }
     .stats-bar { grid-template-columns: repeat(2, 1fr); }
     .files-grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
-    .toast-container { right: 16px; }
+    .toast-container { right: 16px; bottom: 16px; }
+    .uploads-panel { left: 10px; right: 10px; width: auto; }
+  }
+  @media (min-width: 769px) {
+    #menu-btn { display: none; }
   }
 
   .hidden { display: none !important; }
@@ -357,6 +364,7 @@
   <div class="sidebar-logo">
     <div class="logo-icon">☁️</div>
     <div class="logo-text">Akro<span>Cloud</span></div>
+    <div onclick="toggleSidebar()" style="margin-right:auto;cursor:pointer;font-size:20px;color:var(--text3);padding:4px 8px;display:none" id="sidebar-close">✕</div>
   </div>
 
   <div class="sidebar-section">
@@ -386,7 +394,7 @@
 
 <!-- ══════════════════════════════════════════ TOPBAR ══ -->
 <div class="topbar">
-  <div style="font-size:20px;cursor:pointer;display:none" id="menu-btn" onclick="toggleSidebar()">☰</div>
+  <div style="font-size:22px;cursor:pointer" id="menu-btn" onclick="toggleSidebar()">☰</div>
   <div class="search-box">
     <span style="color:var(--text3)">🔍</span>
     <input type="text" placeholder="ابحث في ملفاتك..." id="search-input" oninput="handleSearch(this.value)">
@@ -397,6 +405,9 @@
     <div class="user-avatar" id="user-avatar" onclick="showUserMenu()">A</div>
   </div>
 </div>
+
+<!-- Sidebar Overlay (mobile) -->
+<div class="sidebar-overlay" id="sidebar-overlay" onclick="toggleSidebar()"></div>
 
 <!-- ══════════════════════════════════════════ MAIN ══ -->
 <div class="main">
@@ -749,13 +760,13 @@ async function loadFiles() {
   const parentId = currentPath.length ? currentPath[currentPath.length-1].id : 'root';
 
   try {
-    // folders
-    const fQ = query(collection(db, 'users', uid, 'folders'), where('parentId','==',parentId), orderBy('createdAt','desc'));
+    // folders — بدون orderBy عشان مش محتاج index
+    const fQ = query(collection(db, 'users', uid, 'folders'), where('parentId','==',parentId));
     const fSnap = await getDocs(fQ);
     allFolders = fSnap.docs.map(d => ({ id: d.id, ...d.data() }));
 
-    // files
-    const fiQ = query(collection(db, 'users', uid, 'files'), where('parentId','==',parentId), orderBy('createdAt','desc'));
+    // files — بدون orderBy عشان مش محتاج index
+    const fiQ = query(collection(db, 'users', uid, 'files'), where('parentId','==',parentId));
     const fiSnap = await getDocs(fiQ);
     allFiles = fiSnap.docs.map(d => ({ id: d.id, ...d.data() }));
 
@@ -763,7 +774,7 @@ async function loadFiles() {
     updateStats();
     updateStorageBar();
   } catch(e) {
-    toast('خطأ في تحميل الملفات: ' + e.message, 'error');
+    toast('خطأ: ' + e.message, 'error');
   }
 }
 
@@ -1256,7 +1267,10 @@ window.showUserMenu = function() {
 };
 
 window.showSettings = function() { toast('الإعدادات قريباً!', 'warn'); };
-window.toggleSidebar = function() { document.getElementById('sidebar').classList.toggle('open'); };
+window.toggleSidebar = function() {
+  document.getElementById('sidebar').classList.toggle('open');
+  document.getElementById('sidebar-overlay').classList.toggle('show');
+};
 window.toggleTheme = function() { toast('الثيم الفاتح قريباً!', 'warn'); };
 
 // ─── Helpers ───
@@ -1297,10 +1311,16 @@ function generateId(len) {
   return Array.from({length:len}, () => chars[Math.floor(Math.random()*chars.length)]).join('');
 }
 
-// responsive
-if (window.innerWidth <= 768) {
-  document.getElementById('menu-btn').style.display = 'block';
-}
+// sidebar close on nav item click (mobile)
+document.querySelectorAll('.nav-item').forEach(el => {
+  el.addEventListener('click', () => {
+    if (window.innerWidth <= 768) {
+      document.getElementById('sidebar').classList.remove('open');
+      document.getElementById('sidebar-overlay').classList.remove('show');
+    }
+  });
+});
+
 </script>
 </body>
 </html>
